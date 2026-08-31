@@ -6,69 +6,87 @@ function fetchChartData(url, containerId) {
 }
 
 function createChart(containerId, data) {
-    const chart = LightweightCharts.createChart(document.getElementById(containerId), {
-        width: 1024,
-        height: 800,
+    const container = document.getElementById(containerId);
+    const chart = LightweightCharts.createChart(container, {
+        width: container.clientWidth || 1024,
+        height: container.clientHeight || 800,
         layout: {
-            backgroundColor: '#ffffff',
+            background: { color: '#ffffff' },
             textColor: '#333',
         },
         rightPriceScale: {
-            visible: false,
+            borderVisible: false,
         },
         timeScale: {
             borderVisible: false,
         },
     });
 
-    // Add a bar series for price data
+    // Bar series for OHLC price data (uses the default right price scale)
     const barSeries = chart.addBarSeries({
         upColor: 'rgba(0, 150, 136, 0.8)',
         downColor: 'rgba(255, 82, 82, 0.8)',
     });
 
-    // Add a histogram series for volume data
+    // Histogram series for volume, rendered as an overlay on its own scale
     const volumeSeries = chart.addHistogramSeries({
         priceFormat: {
             type: 'volume',
         },
-        priceScaleId: 'right',
-        overlay: true,
+        priceScaleId: '',
     });
 
-    // Format and set the data for the bar and volume series
     const barData = [];
     const volumeData = [];
     for (let i = 0; i < data.length; i++) {
         const item = data[i];
         const isUpDay = item.close > (i > 0 ? data[i - 1].close : item.open);
 
-        barData.push({
+        const bar = {
             time: item.date,
             open: item.open,
             high: item.high,
             low: item.low,
             close: item.close,
             color: isUpDay ? 'rgba(0, 150, 136, 0.8)' : 'rgba(255, 82, 82, 0.8)',
-        });
-
-        volumeData.push({
+        };
+        const volume = {
             time: item.date,
             value: item.volume,
             color: isUpDay ? 'rgba(0, 150, 136, 0.5)' : 'rgba(255, 82, 82, 0.5)',
-        });
+        };
+
+        // The series data must be strictly ascending by time. The source data
+        // contains a few duplicate timestamps, so collapse them by keeping the
+        // most recent entry for each timestamp.
+        const lastBar = barData[barData.length - 1];
+        if (lastBar && lastBar.time === item.date) {
+            barData[barData.length - 1] = bar;
+            volumeData[volumeData.length - 1] = volume;
+        } else {
+            barData.push(bar);
+            volumeData.push(volume);
+        }
     }
 
     barSeries.setData(barData);
     volumeSeries.setData(volumeData);
 
-    // Adjusting the volume series scale
-    chart.priceScale('right').applyOptions({
+    // Keep the volume histogram confined to the bottom portion of the chart.
+    volumeSeries.priceScale().applyOptions({
         scaleMargins: {
-            top: 0.7,  // Adjust this value to control the height of the volume bars
-            bottom: 0.00,  // Adjust this value to control the distance from the X-axis
+            top: 0.7,
+            bottom: 0.0,
         },
-        borderVisible: false,
+    });
+
+    chart.timeScale().fitContent();
+
+    window.addEventListener('resize', () => {
+        chart.applyOptions({
+            width: container.clientWidth || 1024,
+            height: container.clientHeight || 800,
+        });
     });
 }
 
